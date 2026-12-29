@@ -1,0 +1,18 @@
+// Keep the version and build number in the shared Info.plist.
+PRODUCT_NAME = Audio Mixer
+EXECUTABLE_NAME = AudioMixer
+PRODUCT_MODULE_NAME = AudioMixer
+PRODUCT_BUNDLE_IDENTIFIER = com.bchip.AudioMixer
+INFOPLIST_FILE = Info.plist
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+
+SDKROOT = macosx
+MACOSX_DEPLOYMENT_TARGET = 15.0
+ALWAYS_SEARCH_USER_PATHS = NO
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
+SWIFT_VERSION = 5.0
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+ENABLE_APP_SANDBOX = YES
+ENABLE_HARDENED_RUNTIME = YES
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_ENTITLEMENTS = Config/AudioMixer.entitlements

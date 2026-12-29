@@ -1,0 +1,198 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B5070471EC81111EF1000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B5070471EC81111EF1000003 /* Assets.xcassets */; };
+		B5070471EC81111EF1000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B5070471EC81111EF1000004 /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B5070471EC81111EF1000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
+		B5070471EC81111EF1000004 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B5070471EC81111EF1000005 /* Audio Mixer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Audio Mixer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		B5070471EC81111EF1000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B5070471EC81111EF1000007 /* AudioMixer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AudioMixer.entitlements; sourceTree = "<group>"; };
+		B5070471EC81111EF1000008 /* AudioMixer.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AudioMixer.xcconfig; sourceTree = "<group>"; };
+		B5070471EC81111EF1000009 /* AppStoreExport.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = AppStoreExport.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		B5070471EC81111EF1000010 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B5070471EC81111EF1000011 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B5070471EC81111EF1000012 = {
+			isa = PBXGroup;
+			children = (
+				B5070471EC81111EF1000010 /* Sources */,
+				B5070471EC81111EF1000003 /* Assets.xcassets */,
+				B5070471EC81111EF1000006 /* Info.plist */,
+				B5070471EC81111EF1000014 /* Config */,
+				B5070471EC81111EF1000013 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B5070471EC81111EF1000013 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B5070471EC81111EF1000005 /* Audio Mixer.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B5070471EC81111EF1000014 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B5070471EC81111EF1000008 /* AudioMixer.xcconfig */,
+				B5070471EC81111EF1000007 /* AudioMixer.entitlements */,
+				B5070471EC81111EF1000004 /* PrivacyInfo.xcprivacy */,
+				B5070471EC81111EF1000009 /* AppStoreExport.plist */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B5070471EC81111EF1000015 /* AudioMixer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B5070471EC81111EF1000024 /* Build configuration list for PBXNativeTarget "AudioMixer" */;
+			buildPhases = (
+				B5070471EC81111EF1000018 /* Sources */,
+				B5070471EC81111EF1000011 /* Frameworks */,
+				B5070471EC81111EF1000017 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				B5070471EC81111EF1000010 /* Sources */,
+			);
+			name = AudioMixer;
+			productName = "Audio Mixer";
+			productReference = B5070471EC81111EF1000005 /* Audio Mixer.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B5070471EC81111EF1000016 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = B5070471EC81111EF1000023 /* Build configuration list for PBXProject "AudioMixer" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = B5070471EC81111EF1000012;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B5070471EC81111EF1000013 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B5070471EC81111EF1000015 /* AudioMixer */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B5070471EC81111EF1000017 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B5070471EC81111EF1000001 /* Assets.xcassets in Resources */,
+				B5070471EC81111EF1000002 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B5070471EC81111EF1000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		B5070471EC81111EF1000019 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		B5070471EC81111EF1000020 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = "arm64 x86_64";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ONLY_ACTIVE_ARCH = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B5070471EC81111EF1000021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B5070471EC81111EF1000008 /* AudioMixer.xcconfig */;
+			buildSettings = {};
+			name = Debug;
+		};
+		B5070471EC81111EF1000022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B5070471EC81111EF1000008 /* AudioMixer.xcconfig */;
+			buildSettings = {};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B5070471EC81111EF1000023 /* Build configuration list for PBXProject "AudioMixer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B5070471EC81111EF1000019 /* Debug */,
+				B5070471EC81111EF1000020 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B5070471EC81111EF1000024 /* Build configuration list for PBXNativeTarget "AudioMixer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B5070471EC81111EF1000021 /* Debug */,
+				B5070471EC81111EF1000022 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B5070471EC81111EF1000016 /* Project object */;
+}

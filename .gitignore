@@ -1,0 +1,16 @@
+.build/
+build/
+DerivedData/
+.swiftpm/
+.DS_Store
+xcuserdata/
+*.xcuserstate
+*.p12
+*.p8
+*.provisionprofile
+*.mobileprovision
+*.xcarchive/
+.env
+
+# Historical local development review
+/REVIEW.md

@@ -2,6 +2,20 @@
 
 Use a Mac with full Xcode selected, Swift 6, and a macOS 15 or newer SDK. Both distribution builds target macOS 15 and include Apple silicon and Intel. The [shared Xcode project](../AudioMixer.xcodeproj) compiles the same Swift sources as the package. SwiftPM runs the tests. Use Xcode or the release script to create archives.
 
+## One-time setup on your Mac
+
+For the simplest first release, keep the keys on your Mac. Use Xcode Organizer for the store and the local script for GitHub. Hosted signing is optional.
+
+1. [Enroll in the Apple Developer Program](https://developer.apple.com/programs/enroll/) with two-factor authentication. Accept the current agreements. Copy the [Team ID](https://developer.apple.com/help/glossary/team-id/) from Membership details.
+2. Add your Apple Account under **Xcode → Settings → Accounts**. Select your paid team. Open `AudioMixer.xcodeproj`, select the **AudioMixer** target, and choose that team under **Signing & Capabilities**. Keep automatic signing on. Avoid committing personal team settings.
+3. Confirm the [explicit App ID](https://developer.apple.com/help/account/identifiers/register-an-app-id/) is `com.bchip.AudioMixer`. If Xcode hasn't registered it, register it in Certificates, Identifiers & Profiles. In [App Store Connect](https://appstoreconnect.apple.com/), choose **Apps → + → New App**, select macOS and the same bundle ID, then fill in the name, language, and SKU from the [listing draft](APP_STORE.md). [Apple requires a record before upload](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/).
+4. For GitHub downloads, select your team in Xcode’s account settings. Under **Manage Certificates**, use **+ → Developer ID Application** if there's no valid identity and private key on this Mac. This local certificate requires the [Account Holder](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/). A Developer ID Installer certificate is only needed for a standalone signed installer package.
+5. [Generate an app-specific password](https://support.apple.com/en-us/102654) and enter it at the secure prompt in Terminal. Replace the email and Team ID below. [Apple's notary tool](https://developer.apple.com/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool) validates it and stores it in Keychain. Keep passwords, certificates and private keys out of chat, issue reports, and source control.
+
+```sh
+xcrun notarytool store-credentials AudioMixer-notary --apple-id "you@example.com" --team-id YOUR_TEAM_ID
+```
+
 ## Before signing
 
 1. Update `CFBundleShortVersionString` (for example, `1.0.0`) and increment `CFBundleVersion` in [Info.plist](../Info.plist). The Git tag should match the version with a leading `v`.
@@ -13,11 +27,13 @@ swift test
 scripts/release.sh check
 ```
 
-The check creates two temporary, ad hoc signed archives and removes them on exit. It checks architectures, signatures, sandbox and audio entitlements, app icons, bundle metadata, privacy manifest syntax, and previously used private API names. It also checks that only the direct build contains the Buy Me a Coffee URL. Keep all ad hoc and local development builds private.
+The check creates two temporary, ad hoc signed archives and removes them on exit. It checks architectures, signatures, sandbox and audio entitlements, app icons, bundle metadata, privacy manifest syntax, and previously used private API names. It also checks that only the direct build contains the Buy Me a Coffee URL. It mounts a read-only DMG, verifies the app and Applications shortcut, then ejects the image. To keep an ad hoc preview at `build/AudioMixer-local.dmg`, run `scripts/release.sh preview`. Keep all local development builds private.
 
 ## Mac App Store
 
-Sign in to Xcode with the [Apple Developer Program](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases) team that owns `com.bchip.AudioMixer`. Register the identifier and create the app record before the first submission. Ensure that team can use [Apple Distribution and Mac Installer Distribution certificates](https://developer.apple.com/help/account/certificates/certificates-overview/). Keep signing material out of Git.
+Select the **AudioMixer** scheme and **Any Mac**, then choose **Product → Archive**. In Organizer, validate the archive before choosing **Distribute App → App Store Connect**. The scheme defaults to the store build. [Xcode supports cloud signing](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/) for authorized accounts in Organizer.
+
+Alternatively, to export a local installer, ensure your team can use the [App Store distribution and Mac Installer Distribution certificates](https://developer.apple.com/help/account/certificates/certificates-overview/).
 
 ```sh
 TEAM_ID=YOUR_TEAM_ID scripts/release.sh app-store
@@ -25,20 +41,19 @@ TEAM_ID=YOUR_TEAM_ID scripts/release.sh app-store
 
 Xcode can update signing assets using the selected team. The [export settings](../Config/AppStoreExport.plist) keep the build number and produce a signed installer in `build/releases.noindex/<version>-<build>/store/`. The script checks the installer signature and stops there. Use [Transporter](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) for upload, then validate the build in TestFlight and complete the [submission checklist](APP_STORE.md). Retain the archive and its dSYM files for crash reports.
 
-For the Xcode interface, select the **AudioMixer** scheme and your team under **Signing & Capabilities**. Choose **Any Mac**, then **Product → Archive**. In Organizer, validate the archive before choosing **Distribute App → App Store Connect**. The scheme defaults to the store build.
-
 ## GitHub Releases
 
 ### Sign on your Mac
 
-Install a [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates) with its private key. Save a [notarytool Keychain profile](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) once, using the interactive prompts.
+After the one-time setup, run this from the repo root.
 
 ```sh
-xcrun notarytool store-credentials "AudioMixer-notary"
 TEAM_ID=YOUR_TEAM_ID NOTARY_PROFILE=AudioMixer-notary scripts/release.sh github
 ```
 
-This command compiles with `DIRECT_DISTRIBUTION`, signs with a secure timestamp and Hardened Runtime, and submits the app to Apple for notarization. After acceptance it staples the ticket to the app, verifies Gatekeeper acceptance, and creates a fresh ZIP and SHA-256 file. Use the final `AudioMixer-<version>-macOS.zip` and matching `.zip.sha256` in `build/releases.noindex/<version>-<build>/` for a draft release. Keep the intermediate `submission.zip` private. For a rejected submission, inspect `notary.plist` and run `xcrun notarytool log SUBMISSION_ID --keychain-profile AudioMixer-notary`.
+This builds the app with `DIRECT_DISTRIBUTION`, Hardened Runtime and a secure timestamp. It signs the app and disk image, then [submits the DMG for notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow). After acceptance it staples and validates the disk image and the standalone app, checks Gatekeeper acceptance, and builds an alternate ZIP.
+
+Attach the final `AudioMixer-<version>-macOS.dmg`, `.zip`, and both `.sha256` files from `build/releases.noindex/<version>-<build>/` to a draft release. Lead with the DMG in the instructions. Users open it, drag Audio Mixer to Applications, eject the image and launch the app. For a rejected submission, inspect `notary.plist` and run `xcrun notarytool log SUBMISSION_ID --keychain-profile AudioMixer-notary`.
 
 ### Or sign with GitHub Actions
 
@@ -57,7 +72,7 @@ Store these [environment secrets](https://docs.github.com/en/actions/how-tos/dep
 
 After the reviewed tag is on GitHub and the workflow is on the default branch, dispatch it using the [GitHub CLI](https://cli.github.com/manual/gh_workflow_run). For example, for the first release run `gh workflow run release.yml --ref v1.0.0`.
 
-The workflow uses a temporary Keychain on a disposable macOS runner. It checks the tag, runs tests, signs and notarizes the app, verifies the checksum, and attaches the final ZIP and checksum to a **draft**. Review the release notes, download both files, run `shasum -a 256 -c AudioMixer-1.0.0-macOS.zip.sha256` with the actual version, and test a clean install from that ZIP before publishing.
+The workflow uses a temporary Keychain on a disposable macOS runner. It checks the tag, runs tests, signs and notarizes the release, verifies the checksums, and attaches the files to a **draft**. Review the release notes, download the files, run `shasum -a 256 -c AudioMixer-1.0.0-macOS.dmg.sha256` with the actual version, and test a clean install from the DMG and ZIP on another Mac before publishing.
 
 ## Refresh the artwork
 
@@ -70,4 +85,4 @@ cp build/captures/mix.gif docs/images/mix.gif
 swift scripts/design/store.swift
 ```
 
-Check the GIF and both screenshots in the README. Verify the Mac images are 2560 × 1600 pixels with no alpha channel before uploading.
+Check the GIF and both screenshots in the README. Verify the Mac images are 2560 × 1600 pixels with no alpha channel before uploading. The layout checks also exercise up to 64 simulated outputs, 64 inputs, and 100 apps at three panel heights. Inspect the start and end images under `build/captures/` and check physical devices separately.

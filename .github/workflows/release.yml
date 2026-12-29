@@ -54,7 +54,7 @@ jobs:
           umask 022
           scripts/release.sh github
 
-      - name: Attach the verified ZIP and SHA-256 to a draft
+      - name: Attach the verified DMG, ZIP and checksums to a draft
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -63,7 +63,9 @@ jobs:
           version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
           build=$(plutil -extract CFBundleVersion raw Info.plist)
           cd "build/releases.noindex/$version-$build"
-          zip="AudioMixer-$version-macOS.zip"
-          shasum -a 256 -c "$zip.sha256"
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" \
-            --draft --verify-tag --title "Audio Mixer $version" --generate-notes
+          base="AudioMixer-$version-macOS"
+          shasum -a 256 -c "$base.dmg.sha256" "$base.zip.sha256"
+          gh release create "$GITHUB_REF_NAME" "$base.dmg" "$base.dmg.sha256" "$base.zip" "$base.zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Audio Mixer $version" \
+            --notes "Download **$base.dmg**, open it, and drag **Audio Mixer** into **Applications**. Eject the disk image and open the app from Applications. Look for the three sliders in the menu bar. Requires macOS 15 or later." \
+            --generate-notes

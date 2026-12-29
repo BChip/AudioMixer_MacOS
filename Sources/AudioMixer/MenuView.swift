@@ -8,6 +8,14 @@ struct MenuView: View {
     @State private var loginMessage: String?
     @State private var loginStatus = SMAppService.mainApp.status
 
+    private var deviceHeightLimit: CGFloat {
+        // Leave space for the title, separators and Apps heading. The device lists
+        // share the remainder, yielding extra space when either list is short.
+        let chrome: CGFloat = loginMessage == nil ? 92 : 166
+        let appRoom = min(290, max(135, availableHeight - 420))
+        return max(180, availableHeight - chrome - appRoom)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -19,16 +27,12 @@ struct MenuView: View {
                 Text(loginMessage).font(.callout).foregroundStyle(.secondary)
                 Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }.controlSize(.small)
             }
-            // Only unusually tall device lists need their own scrolling area.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    DeviceSectionView(title: "Output", section: model.output)
-                    Divider()
-                    DeviceSectionView(title: "Input", section: model.input)
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                DeviceSectionView(title: "Output", section: model.output)
+                Divider()
+                DeviceSectionView(title: "Input", section: model.input)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: max(60, availableHeight - (loginMessage == nil ? 226 : 300)))
+            .frame(maxHeight: deviceHeightLimit)
             .layoutPriority(1)
             Divider()
             VStack(alignment: .leading, spacing: 6) {
@@ -147,19 +151,34 @@ private struct DeviceSectionView: View {
                     }
                 }
             }
-            ForEach(section.devices) { device in
-                DeviceRow(device: device, direction: section.direction, selected: device == section.current) {
-                    section.select(device)
-                }
-            }
             if section.devices.isEmpty {
                 Text("No devices").font(.callout).foregroundStyle(.secondary)
+            } else {
+                ScrollViewReader { reader in
+                    ScrollView {
+                        VStack(spacing: DeviceRow.spacing) {
+                            ForEach(section.devices) { device in
+                                DeviceRow(device: device, direction: section.direction, selected: device == section.current) {
+                                    section.select(device)
+                                }
+                            }
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onAppear {
+                        if let current = section.current { reader.scrollTo(current.id, anchor: .center) }
+                    }
+                }
+                // A short device list leaves its unused height to the other list.
+                .frame(maxHeight: CGFloat(section.devices.count) * (DeviceRow.height + DeviceRow.spacing) - DeviceRow.spacing)
             }
         }
     }
 }
 
 private struct DeviceRow: View {
+    static let height: CGFloat = 32
+    static let spacing: CGFloat = 4
     let device: AudioDevice
     let direction: Direction
     let selected: Bool
@@ -178,7 +197,7 @@ private struct DeviceRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 4)
-            .padding(.vertical, 3)
+            .frame(height: Self.height)
             .background(RoundedRectangle(cornerRadius: 7).fill(.quaternary.opacity(hovering ? 0.7 : 0)))
             .contentShape(Rectangle())
         }

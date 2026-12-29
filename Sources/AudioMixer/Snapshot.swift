@@ -25,6 +25,10 @@ enum Snapshot {
                 if args.contains("--check-layout") {
                     try await render(in: folder, dark: true, animate: false, height: 720)
                     try await render(in: folder, dark: false, animate: false, height: 480)
+                    for height: CGFloat in [480, 720, 1080] {
+                        try await render(in: folder, dark: height == 720, animate: false, height: height, counts: (64, 64))
+                        try await render(in: folder, dark: height == 720, animate: false, height: height, counts: (1, 40))
+                    }
                 }
                 NSApp.terminate(nil)
             } catch {
@@ -34,7 +38,8 @@ enum Snapshot {
         return true
     }
 
-    private static func render(in folder: URL, dark: Bool, animate: Bool, height: CGFloat? = nil) async throws {
+    private static func render(in folder: URL, dark: Bool, animate: Bool, height: CGFloat? = nil,
+                               counts: (outputs: Int, inputs: Int)? = nil) async throws {
         let model = AudioModel(preview: true)
         let speakers = AudioDevice(id: 1, uid: "mac", name: "MacBook Pro Speakers", transport: kAudioDeviceTransportTypeBuiltIn)
         let phones = AudioDevice(id: 2, uid: "usb", name: "USB Headphones", transport: kAudioDeviceTransportTypeUSB)
@@ -57,7 +62,22 @@ enum Snapshot {
             "FaceTime": MixSetting(outputUID: phones.uid),
             "Podcasts": MixSetting(volume: 0.5, muted: true)
         ], icons: icons, permission: .granted)
-        if let height {
+        if let counts {
+            func devices(_ kind: String, count: Int, offset: UInt32) -> [AudioDevice] {
+                (1...count).map { i in
+                    AudioDevice(id: offset + UInt32(i), uid: "\(kind)-\(i)", name: "Studio \(kind) \(i)",
+                                transport: kAudioDeviceTransportTypeUSB)
+                }
+            }
+            let outputs = devices("Output", count: counts.outputs, offset: 100)
+            let inputs = devices("Input", count: counts.inputs, offset: 200)
+            model.output.previewData(devices: outputs, current: outputs[0], volume: 0.64, muted: false)
+            model.input.previewData(devices: inputs, current: inputs[inputs.count - 1], volume: 0.78, muted: false)
+            let manyApps = (1...100).map { i in
+                MixerApp(id: "app-\(i)", name: "App \(i)", processes: [], playing: false, recording: false)
+            }
+            model.previewData(apps: manyApps, settings: [:], icons: [:], permission: .granted)
+        } else if let height {
             let headset = AudioDevice(id: 6, uid: "headset", name: "USB Headset", transport: kAudioDeviceTransportTypeUSB)
             model.output.previewData(devices: [phones, speakers, display], current: phones, volume: nil, muted: nil)
             model.input.previewData(devices: [headset, mic, display], current: headset, volume: 1, muted: false)
@@ -96,8 +116,39 @@ enum Snapshot {
             try capture(scale: 3).representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name))
         }
         if let height {
-            try save("check-\(Int(height)).png")
+            let prefix = (counts.map { "stress-\($0.outputs)-\($0.inputs)" } ?? "check") + "-\(Int(height))"
+            try save("\(prefix).png")
             precondition(host.bounds.width == 320 && host.bounds.height <= height, "Panel exceeds available space")
+            if counts != nil {
+                func scrollViews(in view: NSView) -> [NSScrollView] {
+                    if let scroll = view as? NSScrollView { return [scroll] }
+                    return view.subviews.flatMap(scrollViews)
+                }
+                let panes = scrollViews(in: host).sorted {
+                    host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY
+                }
+                precondition(panes.count == 3, "Each list should scroll independently")
+                print(prefix, host.bounds.size, panes.map { $0.documentVisibleRect.height })
+                precondition(panes[1].documentVisibleRect.maxY >= panes[1].documentView!.bounds.maxY - 1, "Current input hidden")
+                precondition(panes[2].documentVisibleRect.height >= (height < 720 ? 125 : 280), "Apps lost space")
+                for i in panes.indices {
+                    let pane = panes[i]
+                    guard let document = pane.documentView else { continue }
+                    if pane.documentVisibleRect.height >= document.bounds.height { continue }
+                    let before = panes.map(\.documentVisibleRect)
+                    // Lazy stacks refine their estimated content size when the last items first appear.
+                    for end in [false, true, true] {
+                        let y = end ? document.bounds.height - pane.documentVisibleRect.height : 0
+                        document.scroll(NSPoint(x: 0, y: y))
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    precondition(abs(pane.documentVisibleRect.maxY - document.bounds.maxY) <= 1, "Cannot reach last row")
+                    for j in panes.indices where i != j {
+                        precondition(before[j] == panes[j].documentVisibleRect, "Scrolling moved another list")
+                    }
+                }
+                try save("\(prefix)-end.png")
+            }
         } else {
             try save(dark ? "dark.png" : "light.png")
         }

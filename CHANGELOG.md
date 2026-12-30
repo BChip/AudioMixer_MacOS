@@ -1,6 +1,6 @@
 # Audio Mixer releases
 
-## 1.0.0 · In preparation
+## [1.0.0](https://github.com/BChip/AudioMixer_MacOS/releases/tag/v1.0.0) · December 29, 2026
 
 The first public version of Audio Mixer, previously developed as Sound Manager.
 

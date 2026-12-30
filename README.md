@@ -6,6 +6,7 @@
   Control volume, mute, and output for each app from the Mac menu bar.
 </p>
 <p align="center">
+  <strong><a href="https://github.com/BChip/AudioMixer_MacOS/releases/download/v1.0.0/AudioMixer-1.0.0-macOS.zip">Download for Mac</a></strong> ·
   <a href="https://github.com/BChip/AudioMixer_MacOS/releases">Releases</a> ·
   <a href="#footprint">Footprint</a> ·
   <a href="docs/SUPPORT.md">Help</a> ·
@@ -23,7 +24,7 @@ Turn down a playlist while you watch a tutorial. Send a call to headphones while
 
 ## Get started
 
-The first release is in preparation. Until it’s published, you can [build from source](#build-from-source). Once available, download **AudioMixer-1.0.0-macOS.zip** from [Releases](https://github.com/BChip/AudioMixer_MacOS/releases), unzip it, and drag **Audio Mixer** to **Applications**.
+[Download Audio Mixer 1.0.0](https://github.com/BChip/AudioMixer_MacOS/releases/download/v1.0.0/AudioMixer-1.0.0-macOS.zip), unzip it, and drag **Audio Mixer** to **Applications**. The app is signed with Developer ID and notarized by Apple.
 
 1. Open **Audio Mixer** in Applications. Click the three vertical sliders near the clock to reopen the panel.
 2. Play something in another app. Under **Apps**, choose **Enable App Mixing…** and allow **System Audio Recording** when macOS asks. Keep the audio playing until the app sliders become active.
@@ -48,11 +49,11 @@ The screenshots and animation use the app’s SwiftUI panel with sample devices 
 | --- | ---: |
 | Download | 668 KiB |
 | App size on disk | 1.14 MiB |
-| Idle memory | 15 MiB |
-| Idle CPU | <0.1% |
+| Idle memory | 37.5 MiB |
+| Average idle CPU | <0.1% |
 | [Stereo mixing time](scripts/benchmark.sh) (offline, 512 frames) | 0.07 µs |
 
-Sizes are for the notarized universal build. Idle memory and CPU were sampled over 12 seconds with a local release build on an Apple M5 Max running macOS 27.3.
+Idle memory and CPU are 12-second averages for the notarized universal build on an Apple M5 Max running macOS 27.3.
 
 ## What happens to my audio?
 

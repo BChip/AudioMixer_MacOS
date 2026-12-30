@@ -10,7 +10,7 @@ The first public version of Audio Mixer, previously developed as Sound Manager.
 - Restore all apps to normal playback with Reset Mix.
 - Use the three-slider menu bar icon to find the mixer regardless of which device is playing.
 - Scroll long device and app lists independently while keeping both device volume controls in view.
-- Install the GitHub build by dragging Audio Mixer from the disk image to Applications.
+- Unzip the signed, notarized GitHub download and drag Audio Mixer to Applications.
 - Choose whether to open at login.
 
 Requires macOS 15 or later. Per-app controls need System Audio Recording permission. Play some audio during setup so Audio Mixer can check access. See the [setup guide](docs/SUPPORT.md) for details.

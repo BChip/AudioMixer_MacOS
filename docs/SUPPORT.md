@@ -14,6 +14,10 @@ Open **•••** at the top right beside the **Audio Mixer** title to find **O
 
 ## Troubleshooting
 
+**Upgrading from a local build**
+
+Quit the local copy and replace it in Applications. When switching from a locally compiled build to the signed release, macOS may ask whether Audio Mixer can access the existing app data. Check that you launched the official download before allowing access to your saved mix. Review **Open at Login** in the **•••** menu after the upgrade.
+
 **No audio detected**
 
 Start a local audio or video file, then click **Try Again**. Silence can look like missing permission. If the message returns, choose **Privacy Settings…** and check Audio Mixer under **Privacy & Security → Screen & System Audio Recording**. System audio access is sufficient. Quit and reopen Audio Mixer if macOS requests it.

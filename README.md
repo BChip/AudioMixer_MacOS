@@ -23,7 +23,7 @@ Turn down a playlist while you watch a tutorial. Send a call to headphones while
 
 ## Get started
 
-The first signed release is in preparation. For now, you can [build from source](#build-from-source). Once available, download the **DMG** from [Releases](https://github.com/BChip/AudioMixer_MacOS/releases), drag **Audio Mixer** to **Applications**, and eject the disk image.
+The first release is in preparation. Until it’s published, you can [build from source](#build-from-source). Once available, download **AudioMixer-1.0.0-macOS.zip** from [Releases](https://github.com/BChip/AudioMixer_MacOS/releases), unzip it, and drag **Audio Mixer** to **Applications**.
 
 1. Open **Audio Mixer** in Applications. Click the three vertical sliders near the clock to reopen the panel.
 2. Play something in another app. Under **Apps**, choose **Enable App Mixing…** and allow **System Audio Recording** when macOS asks. Keep the audio playing until the app sliders become active.
@@ -46,12 +46,13 @@ The screenshots and animation use the app’s SwiftUI panel with sample devices 
 
 | Metric | Audio Mixer |
 | --- | ---: |
-| App size on disk | 852 KiB |
+| Download | 668 KiB |
+| App size on disk | 1.14 MiB |
 | Idle memory | 15 MiB |
 | Idle CPU | <0.1% |
 | [Stereo mixing time](scripts/benchmark.sh) (offline, 512 frames) | 0.07 µs |
 
-Measured on an Apple M5 Max running macOS 27.3. Idle samples span 12 seconds.
+Sizes are for the notarized universal build. Idle memory and CPU were sampled over 12 seconds with a local release build on an Apple M5 Max running macOS 27.3.
 
 ## What happens to my audio?
 

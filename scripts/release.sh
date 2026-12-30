@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run from any directory. Only 'github' submits anything to Apple's notary.
+# Run from any directory. Only 'github' and 'github-zip' submit to Apple's notary.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,14 +9,14 @@ read_key() { plutil -extract "$2" raw -o - "$1"; }
 mode=${1:-check}
 case "$mode" in
     check|preview) ;;
-    github|app-store) : "${TEAM_ID:?Set TEAM_ID to the Apple Developer team identifier.}" ;;
-    *) fail "Usage: scripts/release.sh [check|preview|app-store|github]" ;;
+    github|github-zip|export-zip|app-store) : "${TEAM_ID:?Set TEAM_ID to the Apple Developer team identifier.}" ;;
+    *) fail "Usage: scripts/release.sh [check|preview|app-store|github-zip|export-zip|github]" ;;
 esac
 plutil -lint Info.plist Config/{AppStoreExport.plist,AudioMixer.entitlements,PrivacyInfo.xcprivacy}
 version=$(read_key Info.plist CFBundleShortVersionString)
 build=$(read_key Info.plist CFBundleVersion)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $build =~ ^[1-9][0-9]*$ ]] || fail "Check version or build number."
-if [[ $mode == github && ${GITHUB_ACTIONS:-} == true ]]; then
+if [[ ($mode == github* || $mode == export-zip) && ${GITHUB_ACTIONS:-} == true ]]; then
     [[ $GITHUB_REF == "refs/tags/v$version" ]] || fail "Expected tag v$version."
 fi
 
@@ -36,10 +36,8 @@ archive() {
     local channel=$1
     shift
     archive_path="$output/$channel.xcarchive"
+    if [[ $mode == github-zip ]]; then archive_path="$output/direct-auto.xcarchive"; fi
     app="$archive_path/Products/Applications/Audio Mixer.app"
-    local info="$app/Contents/Info.plist"
-    local binary="$app/Contents/MacOS/AudioMixer"
-    local resources="$app/Contents/Resources"
     local conditions=""
     if [[ $channel == github ]]; then conditions=DIRECT_DISTRIBUTION; fi
     echo "Archiving Audio Mixer $version ($build) for $channel"
@@ -47,6 +45,14 @@ archive() {
         -destination 'generic/platform=macOS' -derivedDataPath "$derived" \
         -archivePath "$archive_path" "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$conditions" "$@" archive
 
+    check_app "$channel" "$app"
+}
+
+check_app() {
+    local channel=$1 app=$2
+    local info="$app/Contents/Info.plist"
+    local binary="$app/Contents/MacOS/AudioMixer"
+    local resources="$app/Contents/Resources"
     [[ $(read_key "$info" CFBundleIdentifier) == com.bchip.AudioMixer &&
        $(read_key "$info" CFBundleExecutable) == AudioMixer &&
        $(read_key "$info" CFBundleShortVersionString) == "$version" &&
@@ -71,6 +77,32 @@ archive() {
         fail "The direct support link is missing from the GitHub build."
     fi
 }
+
+check_developer_id() {
+    signature=$(codesign -dv --verbose=4 "$app" 2>&1)
+    [[ $signature == *"Authority=Developer ID Application:"* && $signature == *"TeamIdentifier=$TEAM_ID"* &&
+       $signature == *"(runtime)"* && $signature == *"Timestamp="* ]] || fail "Check Developer ID, team, runtime and timestamp."
+}
+
+package_zip() (
+    cd "$output"
+    local staging zip
+    staging=$(mktemp -d "$output/zip.XXXXXXXX")
+    trap 'rm -rf "$staging"' EXIT
+    xcrun stapler validate "$app"
+    codesign --verify --strict "$app"
+    spctl --assess --type execute --verbose "$app"
+    zip="AudioMixer-$version-macOS.zip"
+    ditto -c -k --keepParent --sequesterRsrc "$app" "$staging/$zip"
+    ditto -xk "$staging/$zip" "$staging/extracted"
+    codesign --verify --strict "$staging/extracted/Audio Mixer.app"
+    xcrun stapler validate "$staging/extracted/Audio Mixer.app"
+    spctl --assess --type execute --verbose "$staging/extracted/Audio Mixer.app"
+    mv "$staging/$zip" "$zip"
+    shasum -a 256 "$zip" > "$zip.sha256"
+    shasum -a 256 -c "$zip.sha256"
+    echo "Verified ZIP and checksum at $output/$zip"
+)
 
 # Use the system disk-image tools so headless CI doesn't need Finder automation.
 disk_image() (
@@ -129,6 +161,30 @@ case "$mode" in
         pkgutil --check-signature "$output/store/"*.pkg
         echo "App Store package exported to $output/store"
         ;;
+    github-zip)
+        # Preserve pending submissions so a retry never starts a duplicate upload.
+        [[ ! -d "$output/direct-auto.xcarchive/Submissions" ]] ||
+            fail "An upload already exists for this build. Run export-zip or increment CFBundleVersion."
+        archive github -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM_ID"
+        options="$output/DirectNotary.plist"
+        plutil -create xml1 "$options"
+        plutil -insert method -string developer-id "$options"
+        plutil -insert destination -string upload "$options"
+        plutil -insert signingStyle -string automatic "$options"
+        plutil -insert teamID -string "$TEAM_ID" "$options"
+        xcodebuild -exportArchive -archivePath "$archive_path" -allowProvisioningUpdates \
+            -exportOptionsPlist "$options" -exportPath "$output/direct-submission"
+        echo "After Apple approves this build, run TEAM_ID=$TEAM_ID scripts/release.sh export-zip"
+        ;;
+    export-zip)
+        work=$(mktemp -d "$output/export.XXXXXXXX")
+        trap 'rm -rf "$work"' EXIT
+        xcodebuild -exportNotarizedApp -archivePath "$output/direct-auto.xcarchive" -exportPath "$work/notarized"
+        app="$work/notarized/Audio Mixer.app"
+        check_app github "$app"
+        check_developer_id
+        package_zip
+        ;;
     github)
         if [[ -n ${NOTARY_KEY_PATH:-} ]]; then
             auth=(--key "$NOTARY_KEY_PATH" --key-id "${NOTARY_KEY_ID:?}" --issuer "${NOTARY_ISSUER_ID:?}")
@@ -137,9 +193,7 @@ case "$mode" in
         fi
         archive github CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" \
             DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp
-        signature=$(codesign -dv --verbose=4 "$app" 2>&1)
-        [[ $signature == *"Authority=Developer ID Application:"* && $signature == *"TeamIdentifier=$TEAM_ID"* &&
-           $signature == *"(runtime)"* && $signature == *"Timestamp="* ]] || fail "Check Developer ID, team, runtime and timestamp."
+        check_developer_id
 
         # A single submission produces tickets for both the image and its nested app.
         disk_image
@@ -154,12 +208,7 @@ case "$mode" in
         shasum -a 256 "$dmg" > "$dmg.sha256"
         # Keep an alternate ZIP with a ticket attached directly to its app.
         xcrun stapler staple "$app"
-        xcrun stapler validate "$app"
-        codesign --verify --strict "$app"
-        spctl --assess --type execute --verbose "$app"
-        zip="AudioMixer-$version-macOS.zip"
-        ditto -c -k --keepParent --sequesterRsrc "$app" "$zip"
-        shasum -a 256 "$zip" > "$zip.sha256"
-        echo "Ready for GitHub at $output/$dmg and $output/$zip"
+        package_zip
+        echo "Verified disk image and checksum at $output/$dmg"
         ;;
 esac

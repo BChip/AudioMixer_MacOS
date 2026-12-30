@@ -4,13 +4,17 @@ Use a Mac with full Xcode selected, Swift 6, and a macOS 15 or newer SDK. Both d
 
 ## One-time setup on your Mac
 
-For the simplest first release, keep the keys on your Mac. Use Xcode Organizer for the store and the local script for GitHub. Hosted signing is optional.
+With automatic signing, the same Xcode account can export a Mac App Store installer and a notarized GitHub ZIP. A signed disk image requires additional setup.
 
 1. [Enroll in the Apple Developer Program](https://developer.apple.com/programs/enroll/) with two-factor authentication. Accept the current agreements. Copy the [Team ID](https://developer.apple.com/help/glossary/team-id/) from Membership details.
 2. Add your Apple Account under **Xcode → Settings → Accounts**. Select your paid team. Open `AudioMixer.xcodeproj`, select the **AudioMixer** target, and choose that team under **Signing & Capabilities**. Keep automatic signing on. Avoid committing personal team settings.
 3. Confirm the [explicit App ID](https://developer.apple.com/help/account/identifiers/register-an-app-id/) is `com.bchip.AudioMixer`. If Xcode hasn't registered it, register it in Certificates, Identifiers & Profiles. In [App Store Connect](https://appstoreconnect.apple.com/), choose **Apps → + → New App**, select macOS and the same bundle ID, then fill in the name, language, and SKU from the [listing draft](APP_STORE.md). [Apple requires a record before upload](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/).
-4. For GitHub downloads, select your team in Xcode’s account settings. Under **Manage Certificates**, use **+ → Developer ID Application** if there's no valid identity and private key on this Mac. This local certificate requires the [Account Holder](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/). A Developer ID Installer certificate is only needed for a standalone signed installer package.
-5. [Generate an app-specific password](https://support.apple.com/en-us/102654) and enter it at the secure prompt in Terminal. Replace the email and Team ID below. [Apple's notary tool](https://developer.apple.com/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool) validates it and stores it in Keychain. Keep passwords, certificates and private keys out of chat, issue reports, and source control.
+
+### Additional setup for a signed DMG
+
+Select your team in Xcode’s account settings. Under **Manage Certificates**, use **+ → Developer ID Application** if there's no valid identity and private key on this Mac. This local certificate requires the [Account Holder](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/).
+
+[Generate an app-specific password](https://support.apple.com/en-us/102654) and enter it at the secure prompt in Terminal. Replace the email and Team ID below. [Apple's notary tool](https://developer.apple.com/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool) validates it and stores it in Keychain. Keep passwords, certificates and private keys out of chat, issue reports, and source control.
 
 ```sh
 xcrun notarytool store-credentials AudioMixer-notary --apple-id "you@example.com" --team-id YOUR_TEAM_ID
@@ -43,7 +47,23 @@ Xcode can update signing assets using the selected team. The [export settings](.
 
 ## GitHub Releases
 
-### Sign on your Mac
+### ZIP with automatic signing
+
+Use an Xcode account with access to [cloud-managed Developer ID signing](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/). The first command archives the direct build and submits it to Apple for notarization. Run it once per build.
+
+```sh
+TEAM_ID=YOUR_TEAM_ID scripts/release.sh github-zip
+```
+
+When Apple approves the submission, export the app with the ticket attached.
+
+```sh
+TEAM_ID=YOUR_TEAM_ID scripts/release.sh export-zip
+```
+
+If Xcode reports that the archive is still processing, retry only `export-zip` later. Keep the archive in place. The script checks the signature, ticket, and Gatekeeper assessment before and after unzipping. Attach `AudioMixer-<version>-macOS.zip` and its `.sha256` file from `build/releases.noindex/<version>-<build>/` to a draft release. Verify the uploaded checksum before publishing. End users unzip the download and drag Audio Mixer to Applications.
+
+### DMG and ZIP with a local certificate
 
 After the one-time setup, run this from the repo root.
 

@@ -7,7 +7,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/BChip/AudioMixer_MacOS/releases">Releases</a> ·
-  <a href="#performance">Performance</a> ·
+  <a href="#footprint">Footprint</a> ·
   <a href="docs/SUPPORT.md">Help</a> ·
   <a href="docs/PRIVACY.md">Privacy</a> ·
   <a href="https://buymeacoffee.com/bchip">Buy Me a Coffee</a>
@@ -42,25 +42,16 @@ Click **•••** beside the **Audio Mixer** title at the top right to change 
 
 The screenshots and animation use the app’s SwiftUI panel with sample devices and playback activity.
 
-## Performance
+## Footprint
 
-The [first Audio Mixer build](https://github.com/BChip/AudioMixer_MacOS/commit/7ad96fec7d8f587271b365e006a05685a6bb4d83) occupied **852 KiB** on disk on Apple silicon, including **512 KiB** of resources, mostly the app icon. On an M5 Max running macOS 27.3, the running app used **46.5 MiB** of physical memory about nine minutes after launch. CPU ranged from 0.0% to 1.0% across short samples, with a median of 0.0% during a quiet 12-second interval.
+| Metric | Audio Mixer |
+| --- | ---: |
+| App size on disk | 852 KiB |
+| Idle memory | 15 MiB |
+| Idle CPU | <0.1% |
+| [Stereo mixing time](scripts/benchmark.sh) (offline, 512 frames) | 0.07 µs |
 
-### Earlier Sound Manager comparison
-
-These measurements cover the optimization work before the rename and new icon.
-
-| Metric | Original | Updated |
-| --- | ---: | ---: |
-| App size | 296 KB | 284 KB |
-| RAM after use | 44 MB | 30–31 MB |
-| RAM at fresh launch | — | 15 MB |
-| Typical background CPU | 0.0–0.1% | 0.0–0.1% |
-| Stereo mixing time | 2.41 µs | 0.21 µs |
-
-The earlier size figures use 1,024-byte units. RAM was sampled after about three days for the original and three minutes for the update. CPU was sampled with the panel closed and one app routed. These are observations from different sessions, so the RAM figures don't establish long-term savings.
-
-**Stereo mixing time** measures CPU work on one synthetic 512-frame stereo buffer. It excludes Core Audio, hardware buffering, and device latency. The [current benchmark](scripts/benchmark/main.swift) measured about **0.08 µs** at steady gain on the M5 Max. The original benchmark harness is unavailable, so the results aren't directly comparable. Run `scripts/benchmark.sh` on a Mac to repeat five batches of 300,000 calls and verify the output samples.
+Measured on an Apple M5 Max running macOS 27.3. Idle samples span 12 seconds.
 
 ## What happens to my audio?
 

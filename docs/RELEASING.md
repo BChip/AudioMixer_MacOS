@@ -43,7 +43,7 @@ Alternatively, to export a local installer, ensure your team can use the [App St
 TEAM_ID=YOUR_TEAM_ID scripts/release.sh app-store
 ```
 
-Xcode can update signing assets using the selected team. The [export settings](../Config/AppStoreExport.plist) keep the build number and produce a signed installer in `build/releases.noindex/<version>-<build>/store/`. The script checks the installer signature and stops there. Use [Transporter](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) for upload, then validate the build in TestFlight and complete the [submission checklist](APP_STORE.md). Retain the archive and its dSYM files for crash reports.
+Xcode can update signing assets using the selected team. The [export settings](../Config/AppStoreExport.plist) keep the build number and produce a signed installer in `build/releases.noindex/<version>-<build>/store/`. The script verifies the installer signature and checks the extracted app, including permissions on its signature and embedded profile. Use [Transporter](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) for upload, then validate the build in TestFlight and complete the [submission checklist](APP_STORE.md). Retain the archive and its dSYM files for crash reports.
 
 ## GitHub Releases
 

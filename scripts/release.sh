@@ -2,6 +2,8 @@
 # Run from any directory. Only 'github' and 'github-zip' submit to Apple's notary.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The installer runs as root. Everyone must be able to read the installed signature.
+umask 022
 
 fail() { echo "Release check failed. $*" >&2; exit 1; }
 read_key() { plutil -extract "$2" raw -o - "$1"; }
@@ -48,6 +50,14 @@ archive() {
     check_app "$channel" "$app"
 }
 
+check_permissions() {
+    local unreadable
+    unreadable=$(find "$1" \( -type f ! -perm -004 \) -o \( -type d ! -perm -005 \))
+    [[ -z "$unreadable" ]] || fail "App contents unreadable by other users: $unreadable"
+    [[ -x "$1/Contents/MacOS/AudioMixer" && -z $(find "$1/Contents/MacOS/AudioMixer" ! -perm -005) ]] ||
+        fail "The app must be executable by all users."
+}
+
 check_app() {
     local channel=$1 app=$2
     local info="$app/Contents/Info.plist"
@@ -63,6 +73,7 @@ check_app() {
        -s "$resources/AppIcon.icns" && -s "$resources/Assets.car" ]] || fail "Check app metadata or icon."
     plutil -lint "$resources/PrivacyInfo.xcprivacy"
     for arch in arm64 x86_64; do lipo "$binary" -verify_arch "$arch"; done
+    check_permissions "$app"
     codesign --verify --strict "$app"
     codesign -d --entitlements - --xml "$app" > "$output/$channel.entitlements"
     for key in com.apple.security.app-sandbox com.apple.security.device.audio-input; do
@@ -77,6 +88,17 @@ check_app() {
         fail "The direct support link is missing from the GitHub build."
     fi
 }
+
+check_store_package() (
+    local work payload
+    pkgutil --check-signature "$1"
+    work=$(mktemp -d "$output/verify-store.XXXXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    pkgutil --expand-full "$1" "$work/expanded"
+    payload=$(find "$work/expanded" -name 'Audio Mixer.app' -type d)
+    [[ -d "$payload" ]] || fail "Expected one Audio Mixer.app in the installer."
+    check_app app-store "$payload"
+)
 
 check_developer_id() {
     signature=$(codesign -dv --verbose=4 "$app" 2>&1)
@@ -95,6 +117,7 @@ package_zip() (
     zip="AudioMixer-$version-macOS.zip"
     ditto -c -k --keepParent --sequesterRsrc "$app" "$staging/$zip"
     ditto -xk "$staging/$zip" "$staging/extracted"
+    check_permissions "$staging/extracted/Audio Mixer.app"
     codesign --verify --strict "$staging/extracted/Audio Mixer.app"
     xcrun stapler validate "$staging/extracted/Audio Mixer.app"
     spctl --assess --type execute --verbose "$staging/extracted/Audio Mixer.app"
@@ -158,7 +181,7 @@ case "$mode" in
         archive app-store -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM_ID"
         xcodebuild -exportArchive -archivePath "$archive_path" -allowProvisioningUpdates \
             -exportOptionsPlist Config/AppStoreExport.plist -exportPath "$output/store"
-        pkgutil --check-signature "$output/store/"*.pkg
+        check_store_package "$output/store/Audio Mixer.pkg"
         echo "App Store package exported to $output/store"
         ;;
     github-zip)
@@ -181,6 +204,8 @@ case "$mode" in
         trap 'rm -rf "$work"' EXIT
         xcodebuild -exportNotarizedApp -archivePath "$output/direct-auto.xcarchive" -exportPath "$work/notarized"
         app="$work/notarized/Audio Mixer.app"
+        # Older archives may have been signed under a restrictive umask.
+        chmod 644 "$app/Contents/_CodeSignature/CodeResources"
         check_app github "$app"
         check_developer_id
         package_zip

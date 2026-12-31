@@ -1,17 +1,51 @@
 import ServiceManagement
 import SwiftUI
 
+@MainActor @Observable
+final class MenuOptions {
+    var resetConfirmation = false
+    private(set) var loginMessage: String?
+    private(set) var loginStatus: SMAppService.Status?
+    @ObservationIgnored private var loginQuery: Task<Void, Never>?
+
+    func dismiss() {
+        if resetConfirmation { resetConfirmation = false }
+        if loginMessage != nil { loginMessage = nil }
+    }
+
+    func refreshLoginStatus() {
+        loginQuery?.cancel()
+        loginQuery = Task { [weak self] in
+            let status = await Task.detached(priority: .utility) { SMAppService.mainApp.status }.value
+            guard !Task.isCancelled else { return }
+            self?.loginStatus = status
+        }
+    }
+
+    func setLogin(_ enable: Bool) {
+        loginQuery?.cancel()
+        loginMessage = nil
+        do {
+            if enable { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            loginMessage = "Couldn’t change Open at Login. Check Login Items in System Settings."
+        }
+        loginStatus = SMAppService.mainApp.status
+        if loginStatus == .requiresApproval {
+            loginMessage = "Allow Audio Mixer in Login Items to open it automatically."
+        }
+    }
+}
+
 struct MenuView: View {
     let model: AudioModel
     var availableHeight: CGFloat = 800
-    @State private var resetConfirmation = false
-    @State private var loginMessage: String?
-    @State private var loginStatus = SMAppService.mainApp.status
+    var options = MenuOptions()
 
     private var deviceHeightLimit: CGFloat {
         // Leave space for the title, separators and Apps heading. The device lists
         // share the remainder, yielding extra space when either list is short.
-        let chrome: CGFloat = loginMessage == nil ? 92 : 166
+        let chrome: CGFloat = options.loginMessage == nil ? 92 : 166
         let appRoom = min(290, max(135, availableHeight - 420))
         return max(180, availableHeight - chrome - appRoom)
     }
@@ -21,9 +55,9 @@ struct MenuView: View {
             HStack {
                 Text("Audio Mixer").font(.headline)
                 Spacer()
-                options
+                optionsMenu
             }
-            if let loginMessage {
+            if let loginMessage = options.loginMessage {
                 Text(loginMessage).font(.callout).foregroundStyle(.secondary)
                 Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }.controlSize(.small)
             }
@@ -39,7 +73,7 @@ struct MenuView: View {
                 SectionTitle(text: "Apps")
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        if resetConfirmation { confirmReset }
+                        if options.resetConfirmation { confirmReset }
                         if model.permission != .granted { AccessNotice(model: model) }
                         if model.apps.isEmpty && model.permission == .granted {
                             Text("Apps appear here when they use audio").font(.callout).foregroundStyle(.secondary)
@@ -51,7 +85,7 @@ struct MenuView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .id(resetConfirmation) // Show the prompt even when the list was scrolled down.
+                .id(options.resetConfirmation) // Show the prompt even when the list was scrolled down.
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: 290)
             }
@@ -70,10 +104,10 @@ struct MenuView: View {
             Text("Unmute all apps, restore full app volume and use the system output?")
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Cancel") { resetConfirmation = false }
+                Button("Cancel") { options.resetConfirmation = false }
                 Button("Reset Mix", role: .destructive) {
                     model.resetMix()
-                    resetConfirmation = false
+                    options.resetConfirmation = false
                 }
             }
         }
@@ -81,11 +115,12 @@ struct MenuView: View {
         .padding(.bottom, 6)
     }
 
-    private var options: some View {
+    private var optionsMenu: some View {
         Menu {
-            Toggle("Open at Login", isOn: Binding(get: { loginStatus == .enabled }, set: setLogin))
+            Toggle("Open at Login", isOn: Binding(get: { options.loginStatus == .enabled }, set: options.setLogin))
+                .disabled(options.loginStatus == nil)
             Button("Sound Settings…") { open("x-apple.systempreferences:com.apple.Sound-Settings.extension") }
-            Button("Reset Mix…") { resetConfirmation = true }.disabled(model.settings.isEmpty)
+            Button("Reset Mix…") { options.resetConfirmation = true }.disabled(model.settings.isEmpty)
             Divider()
             Button("Help") { open("https://github.com/BChip/AudioMixer_MacOS/blob/main/docs/SUPPORT.md") }
             Button("Privacy Policy") { open("https://github.com/BChip/AudioMixer_MacOS/blob/main/docs/PRIVACY.md") }
@@ -106,19 +141,6 @@ struct MenuView: View {
         .fixedSize()
         .help("More options")
         .accessibilityLabel("Audio Mixer options")
-    }
-
-    private func setLogin(_ enable: Bool) {
-        loginMessage = nil
-        do {
-            if enable { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-        } catch {
-            loginMessage = "Couldn’t change Open at Login. Check Login Items in System Settings."
-        }
-        loginStatus = SMAppService.mainApp.status
-        if loginStatus == .requiresApproval {
-            loginMessage = "Allow Audio Mixer in Login Items to open it automatically."
-        }
     }
 }
 
@@ -156,7 +178,7 @@ private struct DeviceSectionView: View {
             } else {
                 ScrollViewReader { reader in
                     ScrollView {
-                        VStack(spacing: DeviceRow.spacing) {
+                        LazyVStack(spacing: DeviceRow.spacing) {
                             ForEach(section.devices) { device in
                                 DeviceRow(device: device, direction: section.direction, selected: device == section.current) {
                                     section.select(device)
@@ -165,8 +187,8 @@ private struct DeviceSectionView: View {
                         }
                     }
                     .scrollBounceBehavior(.basedOnSize)
-                    .onAppear {
-                        if let current = section.current { reader.scrollTo(current.id, anchor: .center) }
+                    .onChange(of: section.current?.id, initial: true) { _, id in
+                        if let id { reader.scrollTo(id, anchor: .center) }
                     }
                 }
                 // A short device list leaves its unused height to the other list.
@@ -282,6 +304,27 @@ private struct AccessNotice: View {
     }
 }
 
+private struct AppIconView: View {
+    let app: MixerApp
+    let model: AudioModel
+    @State private var loaded: NSImage?
+
+    var body: some View {
+        Group {
+            if let icon = loaded ?? model.cachedIcon(for: app) {
+                Image(nsImage: icon).resizable()
+            } else {
+                Image(systemName: "gearshape.fill").foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 26, height: 26)
+        .task(id: app.processPIDs) {
+            guard let icon = await model.loadIcon(for: app), !Task.isCancelled else { return }
+            loaded = icon
+        }
+    }
+}
+
 private struct AppRow: View {
     let app: MixerApp
     let model: AudioModel
@@ -289,14 +332,7 @@ private struct AppRow: View {
     var body: some View {
         let setting = model.setting(app.id)
         HStack(spacing: 8) {
-            Group {
-                if let icon = model.icon(for: app) {
-                    Image(nsImage: icon).resizable()
-                } else {
-                    Image(systemName: "gearshape.fill").foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 26, height: 26)
+            AppIconView(app: app, model: model)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 5) {
                     Text(app.name).font(.callout).lineLimit(1).help(app.name)
@@ -314,7 +350,7 @@ private struct AppRow: View {
                         model.update(app.id) { $0.muted.toggle() }
                     }
                     LevelSlider(value: setting.volume, label: "\(app.name) volume") { v in
-                        model.update(app.id) { $0.volume = v; if v > 0 { $0.muted = false } }
+                        model.update(app.id) { $0.setVolume(v) }
                     }
                     .opacity(setting.muted ? 0.5 : 1)
                 }

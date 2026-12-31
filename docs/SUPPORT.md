@@ -26,6 +26,10 @@ Start a local audio or video file, then click **Try Again**. Silence can look li
 
 Start playback and reopen the panel. Some browsers and other apps share an audio helper. Their sound may appear together under the helper’s name. There are no separate controls for individual browser tabs.
 
+**Several games use the same Godot control**
+
+Projects running through the same Godot editor share its audio identity. Adjust the Godot row once for those sessions. Exported games with separate bundle identifiers keep independent settings.
+
 **Sound moved to a different device**
 
 If a saved output disconnects, playback follows the system output until the saved device returns. Look for the warning triangle beside the app’s output. Choose **System Output** to forget the saved device for that app.

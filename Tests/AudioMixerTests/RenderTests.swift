@@ -36,6 +36,38 @@ struct RenderTests {
         return Array(result.dropLast(2))
     }
 
+    @Test(arguments: [Float(1), 0.99, 0])
+    func muteKeepsAnActiveTapEvenFromPassthrough(volume: Float) throws {
+        let device = AudioDevice(id: 1, uid: "speakers", name: "Speakers", transport: 0)
+        var app = MixerApp(id: "test", name: "Test", processes: [10], playing: true, recording: false)
+        var setting = MixSetting(volume: volume)
+        func plan() -> TapSpec? {
+            TapSpec.plan(apps: [app], settings: [app.id: setting], outputs: [device],
+                         current: device, permission: .granted)[app.id]
+        }
+
+        let original = plan()
+        if volume == 1 {
+            #expect(original == nil)
+        } else {
+            #expect(original?.activeOutputUID == device.uid)
+        }
+        setting.muted = true
+        let muted = try #require(plan())
+        #expect(muted.activeOutputUID == device.uid)
+        let state = RenderState()
+        state.gainBits.store(muted.gain.bitPattern, ordering: .relaxed)
+        let proc = makeRenderProc(state, left: 0, right: 1)
+        #expect(render(proc, [1, -1, 1, -1]) == [0, 0, 0, 0])
+
+        app.playing = false
+        #expect(plan()?.activeOutputUID == nil)
+        app.playing = true
+        #expect(plan() == muted)
+        setting.muted = false
+        #expect(plan() == original)
+    }
+
     @Test func smoothsGainChangesOverOneBuffer() {
         let state = RenderState()
         let proc = makeRenderProc(state, left: 0, right: 1)

@@ -13,6 +13,23 @@ struct TapSpec: Equatable {
     var gain: Float
     /// Whether the app is currently producing sound.
     var playing: Bool
+    var processPIDs: [pid_t] = []
+
+    /// Reusing a tap across a process relaunch can leave it attached to a dead client.
+    func canUpdateProcesses(from old: TapSpec) -> Bool {
+        guard !old.processPIDs.isEmpty, !processPIDs.isEmpty else { return true }
+        var shared = false
+        for (id, pid) in zip(processes, processPIDs) {
+            guard let index = old.processes.firstIndex(of: id) else { continue }
+            guard old.processPIDs.indices.contains(index), old.processPIDs[index] == pid else { return false }
+            shared = true
+        }
+        return shared
+    }
+
+    /// Even a silent mix needs a running IOProc to consume the tap. Muting at 100%
+    /// on the default device starts from passthrough, with no existing IOProc.
+    var activeOutputUID: String? { playing ? device.uid : nil }
 
     static func plan(apps: [MixerApp], settings: [String: MixSetting], outputs: [AudioDevice],
                      current: AudioDevice?, permission: CapturePermission.Status) -> [String: TapSpec] {
@@ -25,7 +42,7 @@ struct TapSpec: Equatable {
             let routed = outputs.first { $0.uid == setting.outputUID }
             guard let device = routed ?? current, setting.gain != 1 || device != current else { continue }
             specs[app.id] = TapSpec(processes: app.processes, device: device,
-                                    gain: setting.gain, playing: app.playing)
+                                    gain: setting.gain, playing: app.playing, processPIDs: app.processPIDs)
         }
         return specs
     }
@@ -69,8 +86,9 @@ final class AppTap {
         spec = new
 
         // Helpers come and go; editing the live tap avoids a gap in playback.
-        let covered = tapID != kAudioObjectUnknown
-            && (old?.processes == new.processes || updateProcesses(new.processes))
+        let covered = tapID != kAudioObjectUnknown && old.map {
+            new.canUpdateProcesses(from: $0) && ($0.processes == new.processes || updateProcesses(new.processes))
+        } == true
         if !covered {
             // Create the replacement before dropping the old tap so the app stays covered.
             let desc = CATapDescription(stereoMixdownOfProcesses: new.processes)
@@ -89,10 +107,10 @@ final class AppTap {
             destroyOutput()
         }
 
-        if new.playing && new.gain > 0 {
+        if let deviceUID = new.activeOutputUID {
             stopWork?.cancel()
             stopWork = nil
-            if procID == nil { return startOutput(deviceUID: new.device.uid) }
+            if procID == nil { return startOutput(deviceUID: deviceUID) }
         } else if procID != nil && stopWork == nil {
             // Let the tail play out before stopping.
             let work = DispatchWorkItem { [weak self] in self?.destroyOutput() }

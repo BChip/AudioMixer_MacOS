@@ -6,7 +6,7 @@
   Control volume, mute, and output for each app from the Mac menu bar.
 </p>
 <p align="center">
-  <strong><a href="https://github.com/BChip/AudioMixer_MacOS/releases/download/v1.0.0/AudioMixer-1.0.0-macOS.zip">Download for Mac</a></strong> ·
+  <strong><a href="https://github.com/BChip/AudioMixer_MacOS/releases/latest">Download for Mac</a></strong> ·
   <a href="https://github.com/BChip/AudioMixer_MacOS/releases">Releases</a> ·
   <a href="#footprint">Footprint</a> ·
   <a href="docs/SUPPORT.md">Help</a> ·
@@ -24,7 +24,7 @@ Turn down a playlist while you watch a tutorial. Send a call to headphones while
 
 ## Get started
 
-[Download Audio Mixer 1.0.0](https://github.com/BChip/AudioMixer_MacOS/releases/download/v1.0.0/AudioMixer-1.0.0-macOS.zip), unzip it, and drag **Audio Mixer** to **Applications**. The app is signed with Developer ID and notarized by Apple.
+[Download the latest Audio Mixer ZIP](https://github.com/BChip/AudioMixer_MacOS/releases/latest), unzip it, and drag **Audio Mixer** to **Applications**. The app is signed with Developer ID and notarized by Apple.
 
 1. Open **Audio Mixer** in Applications. Click the three vertical sliders near the clock to reopen the panel.
 2. Play something in another app. Under **Apps**, choose **Enable App Mixing…** and allow **System Audio Recording** when macOS asks. Keep the audio playing until the app sliders become active.
@@ -47,13 +47,13 @@ The screenshots and animation use the app’s SwiftUI panel with sample devices 
 
 | Metric | Audio Mixer |
 | --- | ---: |
-| Download | 668 KiB |
-| App size on disk | 1.14 MiB |
-| Idle memory | 37.5 MiB |
+| Download | 698 KiB |
+| App size on disk | 1.21 MiB |
+| Idle memory | 34.4 MiB |
 | Average idle CPU | <0.1% |
-| [Stereo mixing time](scripts/benchmark.sh) (offline, 512 frames) | 0.07 µs |
+| [Stereo mixing time](scripts/benchmark.sh) (offline, 512 frames) | 0.11 µs |
 
-Idle memory and CPU are 12-second averages for the notarized universal build on an Apple M5 Max running macOS 27.3.
+Idle memory and CPU are 12-second averages for the notarized universal 1.0.1 build on an Apple M5 Max running macOS 27.3.
 
 ## What happens to my audio?
 
@@ -76,7 +76,7 @@ swift test
 
 This installs a local development build in Applications and launches it. If you previously installed this project as **Sound Manager**, the installer backs up the matching bundles, imports the saved mix on first launch, and removes the old copies. Approve audio access for the new app and check **Open at Login**. Running `./build.sh` alone produces a local ZIP in `build/`.
 
-For signed packages, see [Releasing Audio Mixer](docs/RELEASING.md) and the [Mac App Store checklist](docs/APP_STORE.md). The [changelog](CHANGELOG.md) covers the first release.
+For signed packages, see [Releasing Audio Mixer](docs/RELEASING.md) and the [Mac App Store checklist](docs/APP_STORE.md). See the [changelog](CHANGELOG.md) for release notes.
 
 ## Support
 

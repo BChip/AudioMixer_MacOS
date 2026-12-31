@@ -54,6 +54,53 @@ struct RoutingTests {
     }
 
     #if DEBUG
+    @MainActor @Test(arguments: [Float(1), 0.99, 0.35, 0])
+    func muteRestoresTheSavedLevelAndRoute(volume: Float) throws {
+        let model = AudioModel(preview: true)
+        let app = MixerApp(id: "game", name: "Game", processes: [7], playing: true, recording: false)
+        model.previewData(apps: [app], settings: [:], icons: [:], permission: .granted)
+        for route in [nil, headset.uid] {
+            model.update(app.id) { $0 = MixSetting(volume: volume, outputUID: route) }
+            let original = model.setting(app.id)
+            model.update(app.id) { $0.muted.toggle() }
+            model.update(app.id) { $0.setVolume(volume) }
+            let data = try JSONEncoder().encode(model.settings)
+            let restored = try JSONDecoder().decode([String: MixSetting].self, from: data)
+            #expect(restored[app.id] == MixSetting(volume: volume, muted: true, outputUID: route))
+            #expect(restored[app.id]?.gain == 0)
+            model.update(app.id) { $0.muted.toggle() }
+            #expect(model.setting(app.id) == original)
+            #expect(model.settings.isEmpty == original.isDefault)
+            model.update(app.id) { $0.muted = true; $0.setVolume(0.47) }
+            #expect(model.setting(app.id) == MixSetting(volume: 0.47, outputUID: route))
+        }
+    }
+
+    @MainActor @Test func deviceMuteAtFullLevelSurvivesAnUnchangedSliderWrite() {
+        for direction in [Direction.output, .input] {
+            let section = DeviceSection(direction)
+            section.previewData(devices: [speakers, headset], current: speakers, volume: 1, muted: false)
+            section.setMuted(true)
+            section.setVolume(1)
+            #expect(section.muted == true)
+            section.setMuted(false)
+            #expect(section.volume == 1)
+            section.setMuted(true)
+            section.setVolume(0.99)
+            #expect(section.muted == false)
+            #expect(section.volume == 0.99)
+            section.select(headset)
+            #expect(section.current == headset)
+        }
+    }
+
+    @MainActor @Test func menuDismissalCancelsReset() {
+        let options = MenuOptions()
+        options.resetConfirmation = true
+        options.dismiss()
+        #expect(!options.resetConfirmation)
+    }
+
     @MainActor @Test func resetClearsRunningAndOfflineSettings() {
         let model = AudioModel(preview: true)
         let app = MixerApp(id: "live", name: "Live", processes: [1], playing: true, recording: false)

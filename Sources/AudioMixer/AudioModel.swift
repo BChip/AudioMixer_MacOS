@@ -8,6 +8,12 @@ struct MixSetting: Codable, Equatable {
     /// nil follows the system output.
     var outputUID: String?
 
+    mutating func setVolume(_ value: Float) {
+        guard value != volume else { return }
+        volume = value
+        if value > 0 { muted = false }
+    }
+
     var isDefault: Bool { self == MixSetting() }
     /// Squared so the slider feels even across its range.
     var gain: Float { muted ? 0 : volume * volume }
@@ -20,6 +26,8 @@ struct MixerApp: Identifiable, Equatable {
     var processes: [AudioObjectID]
     var playing: Bool
     var recording: Bool
+    /// PIDs in the same order as processes. Core Audio recycles its object IDs.
+    var processPIDs: [pid_t] = []
 }
 
 /// Match nested helpers (for example, Chromium’s audio service) without inspecting
@@ -55,28 +63,60 @@ enum AppOwner {
     }
 }
 
+/// Read the list and its owners without stalling the menu bar on HAL IPC.
+private struct ProcessSnapshot: Sendable {
+    let pids: [AudioObjectID: pid_t]
+    let activity: [AudioObjectID: Activity]
+    let started = ContinuousClock.now
+
+    struct Activity: Sendable {
+        let playing: UInt32?
+        let recording: UInt32?
+        init(_ id: AudioObjectID) {
+            playing = HAL.get(id, HAL.address(kAudioProcessPropertyIsRunningOutput), UInt32(0))
+            recording = HAL.get(id, HAL.address(kAudioProcessPropertyIsRunningInput), UInt32(0))
+        }
+    }
+
+    init?(recheck: Bool) {
+        guard let ids = HAL.getIDs(HAL.system, HAL.address(kAudioHardwarePropertyProcessObjectList)) else { return nil }
+        var owners: [AudioObjectID: pid_t] = [:]
+        var states: [AudioObjectID: Activity] = [:]
+        for id in ids {
+            guard let pid = HAL.get(id, HAL.address(kAudioProcessPropertyPID), pid_t(0)),
+                  pid != getpid() else { continue }
+            owners[id] = pid
+            if recheck { states[id] = Activity(id) }
+        }
+        pids = owners
+        activity = states
+    }
+}
+
 /// Resolve the owner once. Refresh activity on Core Audio notifications and menu open.
 @MainActor
 private final class ProcessEntry {
     let id: AudioObjectID
     let app: NSRunningApplication?
-    let key: String
-    let name: String
+    let pid: pid_t
+    let identity: ProcessIdentity
+    var key: String { identity.key }
+    var name: String { identity.name }
+    private var lastRead = ContinuousClock.now
     private(set) var playing = false
     private(set) var recording = false
     private var listeners: [PropertyListener] = []
 
-    init?(_ id: AudioObjectID, onChange: @escaping @MainActor () -> Void) {
-        guard let pid = HAL.get(id, HAL.address(kAudioProcessPropertyPID), pid_t(0)), pid != getpid() else { return nil }
+    init?(_ id: AudioObjectID, pid: pid_t, onChange: @escaping @MainActor () -> Void) {
         let halID = HAL.getString(id, HAL.address(kAudioProcessPropertyBundleID))
         let app = AppOwner.resolve(pid: pid, bundleID: halID)
-        let bundleID = app?.bundleIdentifier ?? halID
-        let label = app?.localizedName ?? HAL.getString(id, HAL.address(kAudioObjectPropertyName))
-        guard let key = bundleID.flatMap({ $0.isEmpty ? nil : $0 }) ?? label else { return nil }
+        guard let identity = ProcessIdentity(app: app, halID: halID,
+                                            halName: HAL.getString(id, HAL.address(kAudioObjectPropertyName)))
+        else { return nil }
         self.id = id
+        self.pid = pid
         self.app = app
-        self.key = key
-        name = label ?? key
+        self.identity = identity
         // IsRunning looks redundant but is required: macOS does not reliably notify for the other two.
         listeners = [kAudioProcessPropertyIsRunning, kAudioProcessPropertyIsRunningOutput,
                      kAudioProcessPropertyIsRunningInput].map {
@@ -88,9 +128,13 @@ private final class ProcessEntry {
     }
 
     /// Returns whether anything changed.
-    func readState() -> Bool {
-        let p = HAL.get(id, HAL.address(kAudioProcessPropertyIsRunningOutput), UInt32(0)).map { $0 == 1 } ?? playing
-        let r = HAL.get(id, HAL.address(kAudioProcessPropertyIsRunningInput), UInt32(0)).map { $0 == 1 } ?? recording
+    func readState(from snapshot: ProcessSnapshot? = nil) -> Bool {
+        // A notification during an asynchronous scan is newer than its snapshot.
+        if let snapshot, snapshot.started < lastRead { return false }
+        lastRead = .now
+        let state = snapshot?.activity[id] ?? ProcessSnapshot.Activity(id)
+        let p = state.playing.map { $0 == 1 } ?? playing
+        let r = state.recording.map { $0 == 1 } ?? recording
         defer { (playing, recording) = (p, r) }
         return p != playing || r != recording
     }
@@ -121,8 +165,8 @@ final class DeviceSection {
     }
     #endif
 
-    func refresh(_ ids: [AudioObjectID]) {
-        devices = AudioDevice.all(ids, direction)
+    func refresh(_ list: [AudioDevice]) {
+        if list != devices { devices = list }
         refreshDefault()
     }
 
@@ -149,8 +193,10 @@ final class DeviceSection {
             muted = nil
             return
         }
-        volume = volumeControls.first.flatMap { HAL.get(current.id, $0, Float(0)) }
-        muted = muteControl.flatMap { HAL.get(current.id, $0, UInt32(0)) }.map { $0 != 0 }
+        let level = volumeControls.first.flatMap { HAL.get(current.id, $0, Float(0)) }
+        let mute = muteControl.flatMap { HAL.get(current.id, $0, UInt32(0)) }.map { $0 != 0 }
+        if volume != level { volume = level }
+        if muted != mute { muted = mute }
     }
 
     func select(_ device: AudioDevice) {
@@ -165,8 +211,13 @@ final class DeviceSection {
     }
 
     func setVolume(_ v: Float) {
+        guard v != volume else { return }
         #if DEBUG
-        if isPreview { volume = v; return }
+        if isPreview {
+            volume = v
+            if muted == true && v > 0 { muted = false }
+            return
+        }
         #endif
         guard let current, !volumeControls.isEmpty else { return }
         for control in volumeControls {
@@ -198,6 +249,9 @@ final class AudioModel {
     @ObservationIgnored private let mixer = Mixer()
     @ObservationIgnored private var systemListeners: [PropertyListener] = []
     @ObservationIgnored private var processes: [AudioObjectID: ProcessEntry] = [:]
+    @ObservationIgnored private var deviceScan: Task<Void, Never>?
+    @ObservationIgnored private var processScan: Task<Void, Never>?
+    @ObservationIgnored private var needsRecheck = false
     @ObservationIgnored private var restoreMix = false
     @ObservationIgnored private var checkID: UUID?
     @ObservationIgnored private var pendingSave: DispatchWorkItem?
@@ -240,16 +294,16 @@ final class AudioModel {
         func listen(_ selector: AudioObjectPropertySelector, _ handler: @escaping @MainActor () -> Void) {
             systemListeners.append(PropertyListener(HAL.system, HAL.address(selector), handler))
         }
+        // A new default can be announced before its device-list change. Keep existing
+        // taps until both lists and the current default can be reconciled together.
         for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice,
                          kAudioHardwarePropertyDefaultInputDevice] {
-            listen(selector) { [weak self] in
-                self?.refreshDevices()
-                self?.updateMixer()
-            }
+            listen(selector) { [weak self] in self?.refreshDevices() }
         }
         listen(kAudioHardwarePropertyProcessObjectList) { [weak self] in self?.refreshApps() }
         listen(kAudioHardwarePropertyServiceRestarted) { [weak self] in self?.restartAudio() }
-        refreshAll()
+        refreshDevices()
+        refreshApps()
     }
 
     // Core Audio invalidates object IDs and listener registrations on a service restart.
@@ -267,7 +321,7 @@ final class AudioModel {
         startListening()
     }
 
-    func refreshAll() {
+    func recheckActivity() {
         #if DEBUG
         if isPreview { return }
         #endif
@@ -276,9 +330,22 @@ final class AudioModel {
     }
 
     private func refreshDevices() {
-        guard let devices = HAL.getIDs(HAL.system, HAL.address(kAudioHardwarePropertyDevices)) else { return }
-        output.refresh(devices)
-        input.refresh(devices)
+        deviceScan?.cancel()
+        deviceScan = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let devices = await Task.detached(priority: .userInitiated) { () -> ([AudioDevice], [AudioDevice])? in
+                guard let ids = HAL.getIDs(HAL.system, HAL.address(kAudioHardwarePropertyDevices)) else { return nil }
+                return (AudioDevice.all(ids, .output), AudioDevice.all(ids, .input))
+            }.value
+            guard !Task.isCancelled, let self, let devices else { return }
+            self.output.refresh(devices.0)
+            self.input.refresh(devices.1)
+            self.watchSampleRates()
+            self.updateMixer()
+        }
+    }
+
+    private func watchSampleRates() {
         let ids = Set(output.devices.map(\.id))
         rateListeners = rateListeners.filter { ids.contains($0.key) }
         for id in ids where rateListeners[id] == nil {
@@ -291,17 +358,31 @@ final class AudioModel {
     // MARK: Apps
 
     private func refreshApps(recheck: Bool = false) {
-        if let ids = HAL.getIDs(HAL.system, HAL.address(kAudioHardwarePropertyProcessObjectList)) {
-            let live = Set(ids)
-            processes = processes.filter { live.contains($0.key) }
-            for id in ids {
-                if let entry = processes[id] {
-                    if recheck { _ = entry.readState() }
-                } else {
-                    processes[id] = ProcessEntry(id) { [weak self] in self?.rebuildApps() }
-                }
+        needsRecheck = needsRecheck || recheck
+        processScan?.cancel()
+        let check = needsRecheck
+        processScan = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let snapshot = await Task.detached(priority: .userInitiated) { ProcessSnapshot(recheck: check) }.value
+            guard !Task.isCancelled, let self, let snapshot else { return }
+            self.needsRecheck = false
+            self.apply(snapshot, recheck: check)
+        }
+    }
+
+    private func apply(_ snapshot: ProcessSnapshot, recheck: Bool) {
+        processes = processes.filter { snapshot.pids[$0.key] == $0.value.pid }
+        var migrated = false
+        for (id, pid) in snapshot.pids {
+            if let entry = processes[id] {
+                if recheck { _ = entry.readState(from: snapshot) }
+            } else if let entry = ProcessEntry(id, pid: pid, onChange: { [weak self] in self?.rebuildApps() }) {
+                processes[id] = entry
+                if entry.identity.legacyKeys.contains(where: { settings[$0] != nil }),
+                   entry.identity.migrateSettings(&settings) { migrated = true }
             }
         }
+        if migrated { saveSettings() }
         rebuildApps(recheck: recheck)
     }
 
@@ -313,10 +394,10 @@ final class AudioModel {
             // Background daemons only show up while they are actually making sound.
             guard playing || settings[key] != nil || group.contains(where: { $0.app?.activationPolicy == .regular })
             else { continue }
-            let first = group.min { $0.id < $1.id }!
+            let sorted = group.sorted { $0.id < $1.id }
             new.append(MixerApp(
-                id: key, name: first.name, processes: group.map(\.id).sorted(),
-                playing: playing, recording: group.contains(where: \.recording)))
+                id: key, name: sorted[0].name, processes: sorted.map(\.id),
+                playing: playing, recording: group.contains(where: \.recording), processPIDs: sorted.map(\.pid)))
         }
         new.sort {
             $0.playing != $1.playing ? $0.playing : $0.name.localizedStandardCompare($1.name) == .orderedAscending
@@ -330,10 +411,20 @@ final class AudioModel {
         updateMixer(retryFailed: recheck)
     }
 
-    /// A small copy, so full-size app icons are not kept in memory.
-    func icon(for app: MixerApp) -> NSImage? {
+    func cachedIcon(for app: MixerApp) -> NSImage? { icons[app.id] }
+
+    /// Loading the application icon can involve Launch Services and disk I/O.
+    func loadIcon(for app: MixerApp) async -> NSImage? {
         if let cached = icons[app.id] { return cached }
-        guard let id = app.processes.first, let full = processes[id]?.app?.icon,
+        guard let id = app.processes.first, let entry = processes[id], let owner = entry.app else { return nil }
+        let small = await Task.detached(priority: .utility) { Self.smallIcon(owner) }.value
+        guard processes[id] === entry else { return nil }
+        icons[app.id] = small
+        return small
+    }
+
+    private nonisolated static func smallIcon(_ app: NSRunningApplication) -> NSImage? {
+        guard let full = app.icon,
               let rep = NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: 52, pixelsHigh: 52, bitsPerSample: 8, samplesPerPixel: 4,
                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
@@ -344,7 +435,6 @@ final class AudioModel {
         NSGraphicsContext.restoreGraphicsState()
         let small = NSImage(size: NSSize(width: 26, height: 26))
         small.addRepresentation(rep)
-        icons[app.id] = small
         return small
     }
 
@@ -404,7 +494,8 @@ final class AudioModel {
                 self.restoreMix = true
                 UserDefaults.standard.set(true, forKey: Self.enabledKey)
             }
-            self.refreshAll()
+            self.updateMixer(retryFailed: true)
+            self.recheckActivity()
         }
     }
 
@@ -422,6 +513,8 @@ final class AudioModel {
     }
 
     func shutDown() {
+        deviceScan?.cancel()
+        processScan?.cancel()
         checkID = nil
         if let pendingSave {
             pendingSave.cancel()
